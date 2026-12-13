@@ -1,0 +1,124 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Papilimus</title>
+  <meta name="description" content="Papilimus — personal site.">
+  <style>
+    :root {
+      --bg: #fafaf7;
+      --fg: #1d1d1f;
+      --muted: #6b6b70;
+      --accent: #5b5bd6;
+      --card: #ffffff;
+      --border: #e6e6e1;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #121214;
+        --fg: #ececef;
+        --muted: #9a9aa2;
+        --accent: #8b8bf0;
+        --card: #1b1b1f;
+        --border: #2a2a30;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--fg);
+      line-height: 1.6;
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+    main {
+      flex: 1;
+      width: 100%;
+      max-width: 720px;
+      margin: 0 auto;
+      padding: 6rem 1.5rem 3rem;
+    }
+    h1 {
+      font-size: clamp(2.5rem, 6vw, 3.5rem);
+      line-height: 1.1;
+      margin: 0 0 0.5rem;
+      letter-spacing: -0.02em;
+    }
+    .tagline {
+      font-size: 1.2rem;
+      color: var(--muted);
+      margin: 0 0 3rem;
+    }
+    h2 {
+      font-size: 1.1rem;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      color: var(--muted);
+      margin: 3rem 0 1rem;
+    }
+    .cards {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 1rem;
+    }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 1.25rem;
+      text-decoration: none;
+      color: inherit;
+      transition: border-color 0.15s, transform 0.15s;
+    }
+    .card:hover { border-color: var(--accent); transform: translateY(-2px); }
+    .card h3 { margin: 0 0 0.25rem; font-size: 1.05rem; }
+    .card p { margin: 0; color: var(--muted); font-size: 0.95rem; }
+    a { color: var(--accent); }
+    footer {
+      text-align: center;
+      padding: 2rem 1.5rem;
+      color: var(--muted);
+      font-size: 0.875rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Papilimus</h1>
+    <p class="tagline">Welcome — this site is just getting started.</p>
+
+    <h2>About</h2>
+    <p>
+      This is the home page for Papilimus. Edit <code>index.html</code> to add
+      an introduction, projects, and anything else you'd like to share.
+    </p>
+
+    <h2>Projects</h2>
+    <div class="cards">
+      <a class="card" href="#">
+        <h3>Project one</h3>
+        <p>A short description of what this project is.</p>
+      </a>
+      <a class="card" href="#">
+        <h3>Project two</h3>
+        <p>A short description of what this project is.</p>
+      </a>
+    </div>
+
+    <h2>Contact</h2>
+    <p>Find me on <a href="https://github.com/papilimus">GitHub</a>.</p>
+  </main>
+
+  <footer>
+    &copy; <span id="year"></span> Papilimus
+  </footer>
+
+  <script>
+    document.getElementById("year").textContent = new Date().getFullYear();
+  </script>
+</body>
+</html>
