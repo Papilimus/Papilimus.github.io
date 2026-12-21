@@ -1,0 +1,922 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Command Center</title>
+  <meta name="description" content="An offline command center that runs entirely on your own computer.">
+  <!--
+    Command Center: one self-contained file.
+    No server, no internet, no accounts. Everything you add is saved in this
+    browser on this computer (localStorage). Use "export" to back it up to a file.
+  -->
+  <style>
+    :root {
+      --bg: #0d0f12;
+      --panel: #151920;
+      --panel-2: #1b2029;
+      --border: #262c38;
+      --fg: #e4e7ee;
+      --muted: #8a93a6;
+      --accent: #4fd1a5;
+      --accent-2: #7aa2f7;
+      --warn: #f2b84b;
+      --danger: #f07178;
+      --mono: ui-monospace, "SF Mono", Menlo, Consolas, "Liberation Mono", monospace;
+      --sans: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    }
+    body.light {
+      --bg: #f3f4f7;
+      --panel: #ffffff;
+      --panel-2: #f6f7fa;
+      --border: #dde1e8;
+      --fg: #1b1f27;
+      --muted: #5f6878;
+      --accent: #0f9d74;
+      --accent-2: #3d63c9;
+      --warn: #b7791f;
+      --danger: #c53030;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--fg);
+      font-family: var(--sans);
+      font-size: 14px;
+      line-height: 1.5;
+    }
+    button, input, textarea { font: inherit; color: inherit; }
+
+    /* ---------- Top bar ---------- */
+    .topbar {
+      display: flex;
+      align-items: center;
+      gap: 1rem;
+      padding: 0.75rem 1.25rem;
+      border-bottom: 1px solid var(--border);
+      background: var(--panel);
+      position: sticky;
+      top: 0;
+      z-index: 5;
+    }
+    .brand { font-weight: 700; letter-spacing: 0.02em; }
+    .brand span { color: var(--accent); }
+    .status {
+      display: inline-flex; align-items: center; gap: 0.4rem;
+      font-family: var(--mono); font-size: 12px; color: var(--muted);
+      border: 1px solid var(--border); border-radius: 999px; padding: 0.15rem 0.6rem;
+    }
+    .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); }
+    .spacer { flex: 1; }
+    .clock { font-family: var(--mono); font-size: 13px; color: var(--muted); }
+    .clock b { color: var(--fg); font-weight: 600; }
+    .icon-btn {
+      background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.3rem 0.65rem; cursor: pointer; font-size: 12px;
+    }
+    .icon-btn:hover { border-color: var(--accent); }
+
+    /* ---------- Layout ---------- */
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 1rem;
+      padding: 1rem 1.25rem 1.5rem;
+      max-width: 1400px;
+      margin: 0 auto;
+    }
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .panel > header {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0.6rem 0.9rem; border-bottom: 1px solid var(--border);
+      font-size: 12px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--muted);
+    }
+    .panel > header .count { font-family: var(--mono); color: var(--accent); }
+    .panel .body { padding: 0.75rem 0.9rem; overflow: auto; }
+
+    .span-8 { grid-column: span 8; }
+    .span-4 { grid-column: span 4; }
+    .span-6 { grid-column: span 6; }
+    @media (max-width: 960px) {
+      .span-8, .span-4, .span-6 { grid-column: span 12; }
+    }
+
+    /* ---------- Console ---------- */
+    .console { height: 380px; }
+    .console .body {
+      flex: 1; font-family: var(--mono); font-size: 13px; background: var(--panel-2);
+      border-radius: 0 0 0 0;
+    }
+    .line { white-space: pre-wrap; word-break: break-word; }
+    .line.cmd { color: var(--accent-2); }
+    .line.ok { color: var(--accent); }
+    .line.err { color: var(--danger); }
+    .line.warn { color: var(--warn); }
+    .line.dim { color: var(--muted); }
+    .prompt {
+      display: flex; align-items: center; gap: 0.5rem;
+      border-top: 1px solid var(--border); padding: 0.55rem 0.9rem;
+      font-family: var(--mono);
+    }
+    .prompt label { color: var(--accent); }
+    .prompt input {
+      flex: 1; background: transparent; border: none; outline: none; font-family: var(--mono);
+    }
+    .suggest {
+      font-family: var(--mono); font-size: 12px; color: var(--muted);
+      padding: 0 0.9rem 0.5rem; min-height: 1.3em;
+    }
+
+    /* ---------- Quick actions ---------- */
+    .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; }
+    .action {
+      text-align: left; background: var(--panel-2); border: 1px solid var(--border);
+      border-radius: 10px; padding: 0.6rem 0.7rem; cursor: pointer;
+    }
+    .action:hover { border-color: var(--accent); }
+    .action b { display: block; font-size: 13px; }
+    .action small { color: var(--muted); font-family: var(--mono); font-size: 11px; }
+
+    /* ---------- Stats ---------- */
+    .stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0.5rem; margin-bottom: 0.75rem; }
+    .stat { background: var(--panel-2); border: 1px solid var(--border); border-radius: 10px; padding: 0.5rem 0.6rem; }
+    .stat .v { font-size: 1.4rem; font-weight: 700; font-family: var(--mono); }
+    .stat .k { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.06em; }
+
+    /* ---------- Lists ---------- */
+    ul.list { list-style: none; margin: 0; padding: 0; }
+    ul.list li {
+      display: flex; align-items: flex-start; gap: 0.55rem;
+      padding: 0.4rem 0; border-bottom: 1px dashed var(--border);
+    }
+    ul.list li:last-child { border-bottom: none; }
+    .idx { font-family: var(--mono); color: var(--muted); font-size: 12px; min-width: 1.6rem; padding-top: 1px; }
+    .grow { flex: 1; word-break: break-word; }
+    .done .grow { text-decoration: line-through; color: var(--muted); }
+    .mini {
+      background: none; border: none; cursor: pointer; color: var(--muted); padding: 0 0.2rem;
+    }
+    .mini:hover { color: var(--danger); }
+    .check { accent-color: var(--accent); margin-top: 3px; }
+    .empty { color: var(--muted); font-style: italic; }
+    .meta { font-family: var(--mono); font-size: 11px; color: var(--muted); }
+    .tag {
+      font-family: var(--mono); font-size: 11px; border: 1px solid var(--border);
+      border-radius: 4px; padding: 0 0.3rem; color: var(--warn);
+    }
+    .links a {
+      color: var(--accent-2); text-decoration: none;
+    }
+    .links a:hover { text-decoration: underline; }
+
+    .inline-add { display: flex; gap: 0.4rem; margin-top: 0.6rem; }
+    .inline-add input {
+      flex: 1; background: var(--panel-2); border: 1px solid var(--border); border-radius: 8px;
+      padding: 0.35rem 0.55rem; outline: none;
+    }
+    .inline-add input:focus { border-color: var(--accent); }
+
+    /* ---------- Timer ---------- */
+    .timer-face { font-family: var(--mono); font-size: 2.6rem; font-weight: 700; text-align: center; margin: 0.3rem 0; }
+    .timer-face.running { color: var(--accent); }
+    .timer-face.finished { color: var(--warn); }
+    .bar { height: 6px; background: var(--panel-2); border-radius: 3px; overflow: hidden; border: 1px solid var(--border); }
+    .bar > div { height: 100%; background: var(--accent); width: 0; transition: width 0.3s linear; }
+    .row { display: flex; gap: 0.4rem; justify-content: center; margin-top: 0.6rem; flex-wrap: wrap; }
+
+    /* ---------- Toast ---------- */
+    .toast {
+      position: fixed; right: 1rem; bottom: 1rem; background: var(--panel); border: 1px solid var(--accent);
+      border-radius: 10px; padding: 0.6rem 0.9rem; font-family: var(--mono); font-size: 13px;
+      opacity: 0; transform: translateY(8px); transition: all 0.2s; pointer-events: none;
+    }
+    .toast.show { opacity: 1; transform: none; }
+
+    kbd {
+      font-family: var(--mono); font-size: 11px; border: 1px solid var(--border);
+      border-bottom-width: 2px; border-radius: 4px; padding: 0 0.3rem; background: var(--panel-2);
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div class="brand">&#9670; Command<span>Center</span></div>
+    <div class="status" title="Everything runs and is stored on this computer"><span class="dot"></span>LOCAL · OFFLINE-READY</div>
+    <div class="spacer"></div>
+    <div class="clock" id="clock"></div>
+    <button class="icon-btn" id="themeBtn" title="Toggle light/dark">Theme</button>
+    <button class="icon-btn" id="exportBtn" title="Download a backup file">Export</button>
+    <button class="icon-btn" id="importBtn" title="Restore from a backup file">Import</button>
+    <input type="file" id="importFile" accept="application/json,.json" hidden>
+  </div>
+
+  <div class="grid">
+    <!-- Console -->
+    <section class="panel console span-8">
+      <header><span>Console</span><span class="meta">type <b>help</b> · <kbd>Ctrl</kbd>+<kbd>K</kbd> to focus · <kbd>&uarr;</kbd><kbd>&darr;</kbd> history · <kbd>Tab</kbd> complete</span></header>
+      <div class="body" id="out"></div>
+      <div class="suggest" id="suggest"></div>
+      <form class="prompt" id="promptForm" autocomplete="off">
+        <label for="cmd">&gt;</label>
+        <input id="cmd" spellcheck="false" placeholder="e.g.  task add Call the bank #home">
+      </form>
+    </section>
+
+    <!-- Overview + quick actions -->
+    <section class="panel span-4">
+      <header><span>Overview</span><span class="meta" id="storageInfo"></span></header>
+      <div class="body">
+        <div class="stats">
+          <div class="stat"><div class="v" id="statOpen">0</div><div class="k">Open tasks</div></div>
+          <div class="stat"><div class="v" id="statNotes">0</div><div class="k">Notes</div></div>
+          <div class="stat"><div class="v" id="statLinks">0</div><div class="k">Links</div></div>
+        </div>
+        <div class="actions">
+          <button class="action" data-run="task add "><b>New task</b><small>task add …</small></button>
+          <button class="action" data-run="note "><b>New note</b><small>note …</small></button>
+          <button class="action" data-run="timer 25"><b>Focus 25 min</b><small>timer 25</small></button>
+          <button class="action" data-run="link add "><b>Add link</b><small>link add name url</small></button>
+          <button class="action" data-run="calc "><b>Calculator</b><small>calc 12*7</small></button>
+          <button class="action" data-run="status"><b>System status</b><small>status</small></button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Tasks -->
+    <section class="panel span-6">
+      <header><span>Tasks</span><span class="count" id="taskCount"></span></header>
+      <div class="body">
+        <ul class="list" id="taskList"></ul>
+        <form class="inline-add" id="taskForm">
+          <input id="taskInput" placeholder="Add a task… (use #tag)">
+          <button class="icon-btn">Add</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Notes -->
+    <section class="panel span-6">
+      <header><span>Notes</span><span class="count" id="noteCount"></span></header>
+      <div class="body">
+        <ul class="list" id="noteList"></ul>
+        <form class="inline-add" id="noteForm">
+          <input id="noteInput" placeholder="Jot something down…">
+          <button class="icon-btn">Save</button>
+        </form>
+      </div>
+    </section>
+
+    <!-- Timer -->
+    <section class="panel span-4">
+      <header><span>Timer</span><span class="meta" id="timerLabel">idle</span></header>
+      <div class="body">
+        <div class="timer-face" id="timerFace">00:00</div>
+        <div class="bar"><div id="timerBar"></div></div>
+        <div class="row">
+          <button class="icon-btn" data-run="timer 5">5m</button>
+          <button class="icon-btn" data-run="timer 15">15m</button>
+          <button class="icon-btn" data-run="timer 25">25m</button>
+          <button class="icon-btn" data-run="timer pause">Pause/Resume</button>
+          <button class="icon-btn" data-run="timer stop">Stop</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- Links -->
+    <section class="panel span-4">
+      <header><span>Quick links</span><span class="count" id="linkCount"></span></header>
+      <div class="body">
+        <ul class="list links" id="linkList"></ul>
+      </div>
+    </section>
+
+    <!-- Activity log -->
+    <section class="panel span-4">
+      <header><span>Activity log</span><span class="meta">last 50</span></header>
+      <div class="body"><ul class="list" id="logList"></ul></div>
+    </section>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script>
+  (() => {
+    "use strict";
+
+    // ======================================================================
+    //  STORAGE: everything is kept in this browser on this computer.
+    // ======================================================================
+    const KEY = "commandCenter.v1";
+    const DEFAULT_STATE = {
+      tasks: [],
+      notes: [],
+      links: [
+        { name: "home", url: "index.html" }
+      ],
+      log: [],
+      history: [],
+      theme: "dark"
+    };
+
+    function load() {
+      try {
+        const raw = localStorage.getItem(KEY);
+        if (!raw) return structuredClone(DEFAULT_STATE);
+        return Object.assign(structuredClone(DEFAULT_STATE), JSON.parse(raw));
+      } catch (e) {
+        return structuredClone(DEFAULT_STATE);
+      }
+    }
+    let state = load();
+    let storageOk = true;
+    function save() {
+      try {
+        localStorage.setItem(KEY, JSON.stringify(state));
+        storageOk = true;
+      } catch (e) {
+        storageOk = false;
+      }
+      renderAll();
+    }
+
+    const $ = (id) => document.getElementById(id);
+    const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+    const now = () => new Date().toISOString();
+    const fmtTime = (iso) => {
+      const d = new Date(iso);
+      return d.toLocaleDateString(undefined, { month: "short", day: "numeric" }) + " " +
+             d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+    };
+    const esc = (s) => String(s).replace(/[&<>"']/g, (c) =>
+      ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+
+    function logEvent(text) {
+      state.log.unshift({ text, at: now() });
+      state.log = state.log.slice(0, 50);
+    }
+
+    // ======================================================================
+    //  CONSOLE OUTPUT
+    // ======================================================================
+    const out = $("out");
+    function print(text, cls = "") {
+      const div = document.createElement("div");
+      div.className = "line " + cls;
+      div.textContent = text;
+      out.appendChild(div);
+      out.scrollTop = out.scrollHeight;
+    }
+    function toast(msg) {
+      const t = $("toast");
+      t.textContent = msg;
+      t.classList.add("show");
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => t.classList.remove("show"), 2200);
+    }
+
+    // ======================================================================
+    //  COMMANDS: add your own to this table.
+    // ======================================================================
+    const COMMANDS = {
+      help: {
+        usage: "help [command]",
+        desc: "List commands, or explain one.",
+        run(args) {
+          if (args[0] && COMMANDS[args[0]]) {
+            const c = COMMANDS[args[0]];
+            print(c.usage, "ok");
+            print("  " + c.desc, "dim");
+            return;
+          }
+          print("Available commands:", "ok");
+          Object.entries(COMMANDS).forEach(([name, c]) =>
+            print("  " + c.usage.padEnd(30) + c.desc, "dim"));
+        }
+      },
+      task: {
+        usage: "task add|done|undo|rm|list|clear",
+        desc: "Manage tasks. e.g. task add Buy milk #home · task done 2",
+        run(args) {
+          const sub = (args.shift() || "list").toLowerCase();
+          const rest = args.join(" ").trim();
+          if (sub === "add") {
+            if (!rest) return print("Usage: task add <text>", "err");
+            const tags = (rest.match(/#[\w-]+/g) || []).map((t) => t.slice(1));
+            const text = rest.replace(/#[\w-]+/g, "").trim() || rest;
+            state.tasks.push({ id: uid(), text, tags, done: false, at: now() });
+            logEvent("Task added: " + text);
+            save();
+            return print("✓ Task #" + state.tasks.length + " added", "ok");
+          }
+          if (sub === "done" || sub === "undo" || sub === "rm") {
+            const n = parseInt(rest, 10);
+            const t = state.tasks[n - 1];
+            if (!t) return print("No task #" + rest + ". Try: task list", "err");
+            if (sub === "rm") {
+              state.tasks.splice(n - 1, 1);
+              logEvent("Task removed: " + t.text);
+              save();
+              return print("✓ Removed: " + t.text, "ok");
+            }
+            t.done = sub === "done";
+            logEvent((t.done ? "Task done: " : "Task reopened: ") + t.text);
+            save();
+            return print("✓ " + (t.done ? "Done: " : "Reopened: ") + t.text, "ok");
+          }
+          if (sub === "clear") {
+            const before = state.tasks.length;
+            state.tasks = state.tasks.filter((t) => !t.done);
+            logEvent("Cleared " + (before - state.tasks.length) + " finished task(s)");
+            save();
+            return print("✓ Cleared " + (before - state.tasks.length) + " finished task(s)", "ok");
+          }
+          if (sub === "list") {
+            if (!state.tasks.length) return print("No tasks yet.", "dim");
+            state.tasks.forEach((t, i) =>
+              print(`  ${String(i + 1).padStart(2)}. [${t.done ? "x" : " "}] ${t.text}` +
+                (t.tags.length ? "  #" + t.tags.join(" #") : ""), t.done ? "dim" : ""));
+            return;
+          }
+          print("Unknown: task " + sub + ". Try: help task", "err");
+        }
+      },
+      note: {
+        usage: "note <text> | note rm <n>",
+        desc: "Save a quick note, or delete one.",
+        run(args) {
+          if (args[0] === "rm") {
+            const n = parseInt(args[1], 10);
+            const note = state.notes[n - 1];
+            if (!note) return print("No note #" + args[1], "err");
+            state.notes.splice(n - 1, 1);
+            logEvent("Note removed");
+            save();
+            return print("✓ Note removed", "ok");
+          }
+          const text = args.join(" ").trim();
+          if (!text) {
+            if (!state.notes.length) return print("No notes yet.", "dim");
+            state.notes.forEach((n, i) => print(`  ${i + 1}. ${n.text}`));
+            return;
+          }
+          state.notes.unshift({ id: uid(), text, at: now() });
+          logEvent("Note saved");
+          save();
+          print("✓ Note saved", "ok");
+        }
+      },
+      link: {
+        usage: "link add <name> <url> | rm <name>",
+        desc: "Manage quick links. Open them with: open <name>",
+        run(args) {
+          const sub = (args.shift() || "list").toLowerCase();
+          if (sub === "add") {
+            const [name, url] = args;
+            if (!name || !url) return print("Usage: link add <name> <url>", "err");
+            const fixed = /^[a-z]+:|^[./]|\.html?$/i.test(url) ? url : "https://" + url;
+            state.links = state.links.filter((l) => l.name !== name);
+            state.links.push({ name, url: fixed });
+            logEvent("Link added: " + name);
+            save();
+            return print("✓ Link '" + name + "' → " + fixed, "ok");
+          }
+          if (sub === "rm") {
+            const before = state.links.length;
+            state.links = state.links.filter((l) => l.name !== args[0]);
+            if (before === state.links.length) return print("No link named '" + args[0] + "'", "err");
+            logEvent("Link removed: " + args[0]);
+            save();
+            return print("✓ Removed link " + args[0], "ok");
+          }
+          if (!state.links.length) return print("No links yet.", "dim");
+          state.links.forEach((l) => print("  " + l.name.padEnd(14) + l.url));
+        }
+      },
+      open: {
+        usage: "open <name>",
+        desc: "Open a saved quick link in a new tab.",
+        run(args) {
+          const l = state.links.find((x) => x.name === args[0]);
+          if (!l) return print("No link named '" + (args[0] || "") + "'. Try: link", "err");
+          window.open(l.url, "_blank", "noopener");
+          print("↗ Opening " + l.url, "ok");
+        }
+      },
+      timer: {
+        usage: "timer <minutes>|pause|stop",
+        desc: "Countdown timer with an alert when it ends.",
+        run(args) {
+          const a = (args[0] || "").toLowerCase();
+          if (a === "stop") { Timer.stop(); return print("■ Timer stopped", "ok"); }
+          if (a === "pause") { Timer.toggle(); return print(Timer.paused ? "❚❚ Paused" : "▶ Resumed", "ok"); }
+          const mins = parseFloat(a);
+          if (!(mins > 0)) return print("Usage: timer <minutes>", "err");
+          Timer.start(mins);
+          logEvent("Timer started: " + mins + " min");
+          print("▶ Timer set for " + mins + " min", "ok");
+        }
+      },
+      calc: {
+        usage: "calc <expression>",
+        desc: "Arithmetic: + - * / % ^ ( ). e.g. calc (12+8)*1.17",
+        run(args) {
+          const expr = args.join(" ");
+          if (!expr) return print("Usage: calc <expression>", "err");
+          try {
+            print("= " + calculate(expr), "ok");
+          } catch (e) {
+            print("Can't calculate that: " + e.message, "err");
+          }
+        }
+      },
+      status: {
+        usage: "status",
+        desc: "Show info about this computer and the app's storage.",
+        run() {
+          const used = new Blob([localStorage.getItem(KEY) || ""]).size;
+          print("System status", "ok");
+          print("  Platform:   " + (navigator.userAgentData?.platform || navigator.platform || "unknown"), "dim");
+          print("  Language:   " + navigator.language, "dim");
+          print("  CPU cores:  " + (navigator.hardwareConcurrency || "unknown"), "dim");
+          print("  Screen:     " + screen.width + "×" + screen.height, "dim");
+          print("  Network:    " + (navigator.onLine ? "online (not needed)" : "offline (fine, all local)"), "dim");
+          print("  Storage:    " + (used / 1024).toFixed(1) + " KB used in this browser", "dim");
+          print("  Saving:     " + (storageOk ? "working" : "BLOCKED: export your data to keep it"), storageOk ? "dim" : "warn");
+          print("  Data:       " + state.tasks.length + " tasks, " + state.notes.length + " notes, " + state.links.length + " links", "dim");
+        }
+      },
+      log: {
+        usage: "log",
+        desc: "Show recent activity.",
+        run() {
+          if (!state.log.length) return print("Nothing logged yet.", "dim");
+          state.log.slice(0, 15).forEach((l) => print("  " + fmtTime(l.at) + "  " + l.text, "dim"));
+        }
+      },
+      theme: {
+        usage: "theme [dark|light]",
+        desc: "Switch the color theme.",
+        run(args) {
+          state.theme = args[0] === "light" || args[0] === "dark" ? args[0] :
+            state.theme === "dark" ? "light" : "dark";
+          save();
+          print("✓ Theme: " + state.theme, "ok");
+        }
+      },
+      export: {
+        usage: "export",
+        desc: "Download all your data as a backup file.",
+        run() { exportData(); print("✓ Backup downloaded", "ok"); }
+      },
+      import: {
+        usage: "import",
+        desc: "Restore data from a backup file.",
+        run() { $("importFile").click(); print("Choose a backup file…", "dim"); }
+      },
+      reset: {
+        usage: "reset confirm",
+        desc: "Erase ALL data on this computer (export first!).",
+        run(args) {
+          if (args[0] !== "confirm") return print("This erases everything. Type: reset confirm", "warn");
+          state = structuredClone(DEFAULT_STATE);
+          logEvent("All data reset");
+          save();
+          print("✓ All data erased", "ok");
+        }
+      },
+      clear: {
+        usage: "clear",
+        desc: "Clear the console screen.",
+        run() { out.innerHTML = ""; }
+      }
+    };
+
+    // Safe arithmetic (no eval): shunting-yard parser.
+    function calculate(expr) {
+      const tokens = expr.replace(/\s+/g, "").match(/\d*\.?\d+(?:e[+-]?\d+)?|[-+*/%^()]/gi);
+      if (!tokens || tokens.join("") !== expr.replace(/\s+/g, "")) throw new Error("only numbers and + - * / % ^ ( )");
+      const prec = { "+": 1, "-": 1, "*": 2, "/": 2, "%": 2, "u": 3, "^": 4 };
+      const right = { "^": true, "u": true };
+      const outQ = [], ops = [];
+      let prev = null;
+      for (const t of tokens) {
+        if (/^[\d.]/.test(t)) outQ.push(parseFloat(t));
+        else if (t === "(") ops.push(t);
+        else if (t === ")") {
+          while (ops.length && ops[ops.length - 1] !== "(") outQ.push(ops.pop());
+          if (!ops.length) throw new Error("mismatched )");
+          ops.pop();
+        } else {
+          let op = t;
+          if (t === "-" && (prev === null || (prev !== ")" && !/^[\d.]/.test(prev)))) op = "u";
+          else if (t === "+" && (prev === null || (prev !== ")" && !/^[\d.]/.test(prev)))) { prev = t; continue; }
+          while (op !== "u" && ops.length) {
+            const top = ops[ops.length - 1];
+            if (top === "(") break;
+            if (prec[top] > prec[op] || (prec[top] === prec[op] && !right[op])) outQ.push(ops.pop());
+            else break;
+          }
+          ops.push(op);
+        }
+        prev = t;
+      }
+      while (ops.length) {
+        const op = ops.pop();
+        if (op === "(") throw new Error("mismatched (");
+        outQ.push(op);
+      }
+      const st = [];
+      for (const t of outQ) {
+        if (typeof t === "number") { st.push(t); continue; }
+        if (t === "u") { if (!st.length) throw new Error("bad expression"); st.push(-st.pop()); continue; }
+        const b = st.pop(), a = st.pop();
+        if (a === undefined || b === undefined) throw new Error("bad expression");
+        st.push({ "+": a + b, "-": a - b, "*": a * b, "/": a / b, "%": a % b, "^": a ** b }[t]);
+      }
+      if (st.length !== 1 || !isFinite(st[0])) throw new Error("bad expression");
+      return +st[0].toPrecision(12);
+    }
+
+    function runCommand(line) {
+      const trimmed = line.trim();
+      if (!trimmed) return;
+      print("> " + trimmed, "cmd");
+      state.history.push(trimmed);
+      state.history = state.history.slice(-100);
+      const [name, ...args] = trimmed.split(/\s+/);
+      const cmd = COMMANDS[name.toLowerCase()];
+      if (!cmd) {
+        const close = Object.keys(COMMANDS).filter((c) => c.startsWith(name[0]?.toLowerCase()));
+        print("Unknown command: " + name + (close.length ? "  (did you mean: " + close.join(", ") + "?)" : "  (type help)"), "err");
+        save();
+        return;
+      }
+      try { cmd.run(args); } catch (e) { print("Error: " + e.message, "err"); }
+      save();
+    }
+
+    // ======================================================================
+    //  CONSOLE INPUT: history, tab-complete, suggestions
+    // ======================================================================
+    const input = $("cmd");
+    let histPos = -1;
+    $("promptForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      runCommand(input.value);
+      input.value = "";
+      histPos = -1;
+      updateSuggest();
+    });
+    input.addEventListener("keydown", (e) => {
+      const h = state.history;
+      if (e.key === "ArrowUp") {
+        e.preventDefault();
+        if (!h.length) return;
+        histPos = histPos < 0 ? h.length - 1 : Math.max(0, histPos - 1);
+        input.value = h[histPos];
+      } else if (e.key === "ArrowDown") {
+        e.preventDefault();
+        if (histPos < 0) return;
+        histPos++;
+        if (histPos >= h.length) { histPos = -1; input.value = ""; }
+        else input.value = h[histPos];
+      } else if (e.key === "Tab") {
+        e.preventDefault();
+        const word = input.value.trim().toLowerCase();
+        const matches = Object.keys(COMMANDS).filter((c) => c.startsWith(word));
+        if (matches.length === 1) input.value = matches[0] + " ";
+      }
+    });
+    input.addEventListener("input", updateSuggest);
+    function updateSuggest() {
+      const first = input.value.trim().split(/\s+/)[0].toLowerCase();
+      if (!first) { $("suggest").textContent = ""; return; }
+      const exact = COMMANDS[first];
+      if (exact) { $("suggest").textContent = exact.usage + "  —  " + exact.desc; return; }
+      const m = Object.keys(COMMANDS).filter((c) => c.startsWith(first));
+      $("suggest").textContent = m.length ? "↹ " + m.join("  ") : "no matching command";
+    }
+    document.addEventListener("keydown", (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") { e.preventDefault(); input.focus(); }
+    });
+
+    // Buttons with data-run either run a command, or (if it ends in a space) prefill the console.
+    document.addEventListener("click", (e) => {
+      const btn = e.target.closest("[data-run]");
+      if (!btn) return;
+      const c = btn.dataset.run;
+      if (c.endsWith(" ")) { input.value = c; input.focus(); updateSuggest(); }
+      else runCommand(c);
+    });
+
+    // ======================================================================
+    //  PANELS
+    // ======================================================================
+    function renderTasks() {
+      const ul = $("taskList");
+      const open = state.tasks.filter((t) => !t.done).length;
+      $("taskCount").textContent = open + " open / " + state.tasks.length;
+      if (!state.tasks.length) { ul.innerHTML = '<li class="empty">No tasks. Add one below or type: task add …</li>'; return; }
+      ul.innerHTML = state.tasks.map((t, i) => `
+        <li class="${t.done ? "done" : ""}">
+          <span class="idx">${i + 1}.</span>
+          <input type="checkbox" class="check" data-task="${i}" ${t.done ? "checked" : ""}>
+          <span class="grow">${esc(t.text)} ${t.tags.map((g) => `<span class="tag">#${esc(g)}</span>`).join(" ")}</span>
+          <button class="mini" data-task-rm="${i}" title="Delete">✕</button>
+        </li>`).join("");
+    }
+    function renderNotes() {
+      const ul = $("noteList");
+      $("noteCount").textContent = state.notes.length;
+      if (!state.notes.length) { ul.innerHTML = '<li class="empty">No notes yet.</li>'; return; }
+      ul.innerHTML = state.notes.map((n, i) => `
+        <li>
+          <span class="idx">${i + 1}.</span>
+          <span class="grow">${esc(n.text)}<br><span class="meta">${fmtTime(n.at)}</span></span>
+          <button class="mini" data-note-rm="${i}" title="Delete">✕</button>
+        </li>`).join("");
+    }
+    function renderLinks() {
+      const ul = $("linkList");
+      $("linkCount").textContent = state.links.length;
+      if (!state.links.length) { ul.innerHTML = '<li class="empty">No links. Type: link add name url</li>'; return; }
+      ul.innerHTML = state.links.map((l) => `
+        <li>
+          <span class="grow"><a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.name)}</a><br><span class="meta">${esc(l.url)}</span></span>
+          <button class="mini" data-link-rm="${esc(l.name)}" title="Delete">✕</button>
+        </li>`).join("");
+    }
+    function renderLog() {
+      const ul = $("logList");
+      if (!state.log.length) { ul.innerHTML = '<li class="empty">Nothing yet.</li>'; return; }
+      ul.innerHTML = state.log.map((l) => `
+        <li><span class="grow">${esc(l.text)}</span><span class="meta">${fmtTime(l.at)}</span></li>`).join("");
+    }
+    function renderStats() {
+      $("statOpen").textContent = state.tasks.filter((t) => !t.done).length;
+      $("statNotes").textContent = state.notes.length;
+      $("statLinks").textContent = state.links.length;
+      const used = new Blob([localStorage.getItem(KEY) || ""]).size;
+      $("storageInfo").textContent = storageOk ? (used / 1024).toFixed(1) + " KB saved locally" : "saving blocked: export!";
+    }
+    function renderAll() {
+      document.body.classList.toggle("light", state.theme === "light");
+      renderTasks(); renderNotes(); renderLinks(); renderLog(); renderStats();
+    }
+
+    // Panel interactions
+    $("taskList").addEventListener("change", (e) => {
+      const i = e.target.dataset.task;
+      if (i === undefined) return;
+      runCommand("task " + (e.target.checked ? "done " : "undo ") + (+i + 1));
+    });
+    document.addEventListener("click", (e) => {
+      const t = e.target.closest("[data-task-rm]");
+      if (t) return runCommand("task rm " + (+t.dataset.taskRm + 1));
+      const n = e.target.closest("[data-note-rm]");
+      if (n) return runCommand("note rm " + (+n.dataset.noteRm + 1));
+      const l = e.target.closest("[data-link-rm]");
+      if (l) return runCommand("link rm " + l.dataset.linkRm);
+    });
+    $("taskForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const v = $("taskInput").value.trim();
+      if (v) runCommand("task add " + v);
+      $("taskInput").value = "";
+    });
+    $("noteForm").addEventListener("submit", (e) => {
+      e.preventDefault();
+      const v = $("noteInput").value.trim();
+      if (v) runCommand("note " + v);
+      $("noteInput").value = "";
+    });
+
+    // ======================================================================
+    //  TIMER
+    // ======================================================================
+    const Timer = {
+      total: 0, endAt: 0, remaining: 0, paused: false, tick: null,
+      start(mins) {
+        this.stop(true);
+        this.total = mins * 60000;
+        this.endAt = Date.now() + this.total;
+        this.paused = false;
+        this.tick = setInterval(() => this.update(), 250);
+        this.update();
+      },
+      toggle() {
+        if (!this.tick && !this.paused) return;
+        if (this.paused) {
+          this.endAt = Date.now() + this.remaining;
+          this.paused = false;
+          this.tick = setInterval(() => this.update(), 250);
+        } else {
+          this.remaining = this.endAt - Date.now();
+          this.paused = true;
+          clearInterval(this.tick); this.tick = null;
+        }
+        this.update();
+      },
+      stop(silent) {
+        clearInterval(this.tick); this.tick = null;
+        this.paused = false; this.total = 0;
+        if (!silent) this.draw(0, "idle", "");
+      },
+      update() {
+        const left = this.paused ? this.remaining : Math.max(0, this.endAt - Date.now());
+        if (!this.paused && left <= 0) {
+          this.stop(true);
+          this.draw(0, "finished", "finished");
+          beep();
+          toast("⏰ Timer finished");
+          print("⏰ Timer finished", "warn");
+          logEvent("Timer finished");
+          save();
+          return;
+        }
+        this.draw(left, this.paused ? "paused" : "running", this.paused ? "" : "running");
+      },
+      draw(ms, label, cls) {
+        const s = Math.ceil(ms / 1000);
+        $("timerFace").textContent = String(Math.floor(s / 60)).padStart(2, "0") + ":" + String(s % 60).padStart(2, "0");
+        $("timerFace").className = "timer-face " + cls;
+        $("timerLabel").textContent = label;
+        $("timerBar").style.width = this.total ? (100 * (1 - ms / this.total)).toFixed(1) + "%" : (label === "finished" ? "100%" : "0");
+        document.title = label === "running" ? $("timerFace").textContent + " · Command Center" : "Command Center";
+      }
+    };
+    function beep() {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        [0, 0.3, 0.6].forEach((t) => {
+          const o = ctx.createOscillator(), g = ctx.createGain();
+          o.frequency.value = 880; o.connect(g); g.connect(ctx.destination);
+          g.gain.setValueAtTime(0.2, ctx.currentTime + t);
+          g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + t + 0.25);
+          o.start(ctx.currentTime + t); o.stop(ctx.currentTime + t + 0.25);
+        });
+      } catch (e) { /* sound not available */ }
+    }
+
+    // ======================================================================
+    //  BACKUP: export / import
+    // ======================================================================
+    function exportData() {
+      const blob = new Blob([JSON.stringify(state, null, 2)], { type: "application/json" });
+      const a = document.createElement("a");
+      a.href = URL.createObjectURL(blob);
+      a.download = "command-center-backup-" + new Date().toISOString().slice(0, 10) + ".json";
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+      logEvent("Backup exported");
+      save();
+    }
+    $("exportBtn").addEventListener("click", () => runCommand("export"));
+    $("importBtn").addEventListener("click", () => $("importFile").click());
+    $("themeBtn").addEventListener("click", () => runCommand("theme"));
+    $("importFile").addEventListener("change", async (e) => {
+      const file = e.target.files[0];
+      if (!file) return;
+      try {
+        const data = JSON.parse(await file.text());
+        if (typeof data !== "object" || !Array.isArray(data.tasks)) throw new Error("not a Command Center backup");
+        state = Object.assign(structuredClone(DEFAULT_STATE), data);
+        logEvent("Backup imported: " + file.name);
+        save();
+        print("✓ Imported " + file.name, "ok");
+        toast("Backup restored");
+      } catch (err) {
+        print("Import failed: " + err.message, "err");
+      }
+      e.target.value = "";
+    });
+
+    // ======================================================================
+    //  CLOCK + BOOT
+    // ======================================================================
+    function tickClock() {
+      const d = new Date();
+      $("clock").innerHTML = d.toLocaleDateString(undefined, { weekday: "short", month: "short", day: "numeric" }) +
+        " · <b>" + d.toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit", second: "2-digit" }) + "</b>";
+    }
+    setInterval(tickClock, 1000);
+    tickClock();
+
+    renderAll();
+    Timer.draw(0, "idle", "");
+    print("Command Center ready. Running locally on this computer, nothing is sent online.", "ok");
+    print("Type 'help' to see commands, or use the panels and buttons.", "dim");
+    input.focus();
+  })();
+  </script>
+</body>
+</html>
